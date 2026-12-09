@@ -12,6 +12,10 @@ ESCALA = {
     "wv0010": 10, "wv0033": 10, "wv1500": 10,
 }
 
+# Estatística espacial usada para resumir os pixels de cada microrregião.
+# Padrão: média. Mediana onde a distribuição dos pixels é assimétrica.
+ESTATISTICA_SOLO = {"soc": "median", "nitrogen": "median"}
+
 def processar_dados_soilgrids(pasta_rasters: str) -> pd.DataFrame:
     """Processa múltiplos rasters do SoilGrids e extrai a média por microrregião."""
     
@@ -41,15 +45,18 @@ def processar_dados_soilgrids(pasta_rasters: str) -> pd.DataFrame:
             gdf_micro_proj = gdf_micro.to_crs(crs_raster)
             
             # 3. Calcular as estatísticas zonais
+            var = nome_variavel.split("_")[0]          # ex.: 'soc_0-5cm_mean' -> 'soc'
+            estat = ESTATISTICA_SOLO.get(var, "mean")
+
             stats = zonal_stats(
-                gdf_micro_proj, 
-                caminho_completo, 
-                stats=['mean'], 
+                gdf_micro_proj,
+                caminho_completo,
+                stats=[estat],
                 nodata=nodata_val
             )
-            
+
             # 4. Extrair valores numéricos
-            valores = [s['mean'] for s in stats]
+            valores = [s[estat] for s in stats]
             df_solo[nome_variavel] = valores
             
         except Exception as e:
