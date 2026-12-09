@@ -30,6 +30,7 @@ from .qualidade import filtrar_estacoes_fora_do_brasil
 
 DIAS_JANELA_SAFRA = 241  # 1/set + 240 dias (mesma janela de agregacao.py)
 MESES_SAFRA = [9, 10, 11, 12, 1, 2, 3, 4]  # mesma janela, em meses (Pacífico)
+MESES_ONI_SAFRA = [10, 11, 12, 1, 2, 3]
 
 # Limpeza física dos sensores (Alerta 6 da EDA, vinda de correcoes_filtros)
 LIMITES_FISICOS = {'temp_min_min': -10, 'prec_total_max': 300, 'gdd_max': 35}
@@ -120,18 +121,25 @@ def agregar_clima_micro_safra(df_clima, df_mapa, aplicar_limites_fisicos=True):
     return micro_safra
 
 
-def agregar_pacifico_safra(df_pacifico, meses=MESES_SAFRA):
+def agregar_pacifico_safra(df_pacifico, meses_soi=MESES_SAFRA, meses_oni=MESES_ONI_SAFRA):
     """ONI/SOI mensal -> média na janela da safra, rotulada pelo ano da
-    colheita (set-dez contam para o ano seguinte), como em agregacao.ano_safra."""
+    colheita (set-dez contam para o ano seguinte), como em agregacao.ano_safra.
+
+    ONI usa só os meses cujo trimestre cabe inteiro em set-abr; SOI, que é
+    mensal (não suavizado), usa set-abr completo."""
     p = df_pacifico.copy()
     p['ano'] = p['ano'].astype(int)
     p['mes'] = p['mes'].astype(int)
-    p = p[p['mes'].isin(meses)].copy()
     p['ano_safra'] = np.where(p['mes'] >= 9, p['ano'] + 1, p['ano'])
-    return (p.groupby('ano_safra')
-             .agg(oni_medio=('oni', 'mean'), soi_medio=('soi', 'mean'))
-             .reset_index()
-             .rename(columns={'ano_safra': 'ano'}))
+
+    oni = (p[p['mes'].isin(meses_oni)]
+           .groupby('ano_safra')['oni'].mean().rename('oni_medio'))
+    soi = (p[p['mes'].isin(meses_soi)]
+           .groupby('ano_safra')['soi'].mean().rename('soi_medio'))
+
+    return (pd.concat([oni, soi], axis=1)
+              .reset_index()
+              .rename(columns={'ano_safra': 'ano'}))
 
 
 SOLO_COLUNAS_MANTER = [
