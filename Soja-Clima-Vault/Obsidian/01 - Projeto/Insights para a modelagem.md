@@ -88,10 +88,10 @@ Legenda de confiabilidade: **[testado]** = resultado com teste estatístico e ch
 - **Na modelagem, só os rótulos de gráficos e tabelas mudam:**
   ```python
   JANELAS = {
-      'plantio': 'J1: 1/set–9/out',
-      'vegetativo': 'J2: 10/out–28/nov',
-      'floracao_enchimento': 'J3: 29/nov–7/jan',
-      'maturacao': 'J4: 8/jan–29/abr',
+      'plantio': 'J1: 1/set–10/out',
+      'vegetativo': 'J2: 11/out–29/nov',
+      'floracao_enchimento': 'J3: 30/nov–8/jan',
+      'maturacao': 'J4: 9/jan–29/abr',
   }
   ```
 - **Tabela de leitura por região** (no relatório e nos slides). Calendário aproximado: Centro-Oeste planta em set–out, Sul em out (até dez no RS), Nordeste/MATOPIBA em out–nov (até dez); colheita de jan a mai. O florescimento ocorre ~50–60 dias após a semeadura, e o período mais sensível à falta d'água é do florescimento ao enchimento de grãos (R1–R7; déficit em R1–R5 reduziu o rendimento em 40% num ensaio da Embrapa).
@@ -242,8 +242,21 @@ Cada decisão, com o porquê e as alternativas, está numa nota própria:
 
 Detalhes em [[Q07 Modelos e resultados]]. Resumo (avaliação A, MAE ponderado, 2019–2025): tendência 405 kg/ha → Ridge 356 → boosting 348; só o verão (J3–J4): boosting **339** (−16%). O ganho vem dos anos ruins (2020, 2022, 2023, 2024). Tirar o RONI não muda nada; o RONI sozinho quase não ajuda.
 
-**Modelo simples final ([[D30 Modelo simples final]]):** boosting de profundidade 2 com 4 variáveis (chuva total e temperatura máxima em J3 e J4) + UF: **335 kg/ha** contra 404 da tendência (−17%); bate a tendência em 6 de 7 anos. Nos anos 2015–2018, que não entraram na escolha, também é o melhor: 303 contra 359 da tendência e 317–327 das alternativas.
+**Modelo simples final ([[D30 Modelo simples final]], revisto em 11/12 na [[D31 Calor como dias acima de 32 °C]]):**
+- boosting de profundidade 2 com 3 variáveis: chuva em J3 e dias com máxima ≥ 32 °C em J3 e J4, sem UF;
+- **314 kg/ha** contra 401 da tendência (−22%), batendo a tendência nos 7 anos;
+- avaliação B: 329 contra 393;
+- o modelo de 10/12 (dia mais quente + UF) errava 335.
 
-**Próximos passos possíveis:** ver quais variáveis pesam (importância por permutação no boosting); testar o limiar de 70% na chuva.
+**Leitura do modelo (11/12):**
+- ganho de **87 kg/ha, IC 95% de 32 a 156** (bootstrap de anos);
+- **previsão em janeiro** (só J3): 328 contra 401, ~85% do ganho, 3–4 meses antes da colheita;
+- importância fora da amostra: chuva J3 46 > dias de calor J4 30 > dias de calor J3 24;
+- subestima secas extremas (2022) e piora em micros pequenas.
+- UF, RONI e solo têm efeito na EDA, mas acrescentados ao modelo final pioram o MAE de +3 a +14 kg/ha: solo e UF explicam ~46% do nível das micros e 0% do desvio do ano; o RONI age pelo clima local.
+
+**Avaliação honesta (11/12):** o ganho é real mas modesto: erro de 12% → 10% da produtividade (6,7 → 5,2 sacas/ha); o clima explica 43% do desvio de cada ano. Cinco tentativas de melhorar (restrição de sentido, alvo em %, modelo linear, linear + árvores, dias secos) não passaram a regra de ≥ 10 kg/ha ([[D30 Modelo simples final]], seção "Tentativas de melhorar"). O limite está nos dados de clima, não no modelo.
+
+**Próximos passos possíveis:** umidade do solo ou dados de satélite; estações mais próximas das lavouras; alvo em % da tendência se houver mais anos de seca; limiar de 70% na chuva.
 
 Relacionado: [[D03 Alvo é o rendimento]] · [[D04 Limiar de completude de 80 por cento]] · [[D08 Validação temporal e baselines]] · [[D13 Solo como covariável estática]] · [[D14 Índices do Pacífico ONI e SOI]] · [[D15 Tendência tecnológica e detrending]] · [[D19 Testes estatísticos e área plantada no rendimento]] · [[Q01 Microrregiões produtoras fora da base final]] · [[Q05 Defasagem dos índices ONI e SOI]] · [[Q06 Método de detrending]] · [[Q07 Modelos e resultados]] · [[Pontos de atenção do código]]

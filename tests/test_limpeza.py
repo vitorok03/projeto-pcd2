@@ -97,6 +97,19 @@ def test_chuva_abaixo_do_limiar_vira_nan_mas_temperatura_fica():
     assert res['temp_media_safra_completa'] == pytest.approx(25.0)
 
 
+
+def test_dias_calor_e_media_das_maximas():
+    """Fase de 40 dias com 10 dias a 34 °C e 30 a 30 °C; 4 dias sem máxima
+    (sensor) não contam como dias frescos: total estimado = 10/36 x 40."""
+    df = _diario('A001', '2019-11-30', 40, 5.0)          # floracao_enchimento: 30/nov-8/jan
+    df['code_micro'] = '5101'
+    df['temp_max'] = [34.0] * 10 + [30.0] * 30
+    df.loc[df.index[-4:], 'temp_max'] = np.nan
+    res = agregar_diario_para_estacao_safra(df).iloc[0]
+    assert res['dias_calor_floracao_enchimento'] == pytest.approx(10 / 36 * 40)
+    assert res['temp_max_media_floracao_enchimento'] == pytest.approx((10 * 34 + 26 * 30) / 36)
+    assert res['temp_max_abs_floracao_enchimento'] == 34.0
+
 # --- RONI ------------------------------------------------------------------
 
 def test_ler_roni_usa_mes_central(tmp_path):

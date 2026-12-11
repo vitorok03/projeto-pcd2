@@ -22,6 +22,6 @@ tags: [decisao, base]
 ## Consequências para quem usa a base
 - Notebooks de EDA que assumiam "toda linha tem clima" precisam filtrar `tem_clima` (ou `dropna`).
 - `desvio_clima` e `rendimento_tendencia` continuam na base para a EDA, mas **não podem ser variáveis do modelo** (nacionais e ajustados com todos os anos).
-- Base nova: 4.663 linhas, 323 microrregiões, safras 2009–2025, 150 colunas.
+- Base nova: 4.663 linhas, 323 microrregiões, safras 2009–2025, 150 colunas (160 desde 11/12, com `temp_max_media` e `dias_calor`, ver [[D31 Calor como dias acima de 32 °C]]).
 
 Relacionado: [[D13 Solo como covariável estática]] · [[D16 Filtros da base de modelagem]]

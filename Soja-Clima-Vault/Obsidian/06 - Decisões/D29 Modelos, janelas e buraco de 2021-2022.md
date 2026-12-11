@@ -15,7 +15,7 @@ tags: [decisao, modelagem]
 - **Duas opções de janelas:** as 4 (J1–J4) e só o verão (J3–J4).
 - **Clima local × global:** treinar de novo sem o clima local e sem o RONI.
 - **Buraco de 2021–2022:** aceitar e documentar. Treino só com linhas com clima, **sem imputação**.
-- **Fases = janelas do calendário:** J1 1/set–9/out, J2 10/out–28/nov, J3 29/nov–7/jan, J4 8/jan–29/abr. O código do pipeline não muda; só os rótulos.
+- **Fases = janelas do calendário:** J1 1/set–10/out, J2 11/out–29/nov, J3 30/nov–8/jan, J4 9/jan–29/abr (28/abr em ano bissexto). O código do pipeline não muda; só os rótulos. (Datas conferidas com `agregacao.fase_fenologica` em 11/12: os rótulos anteriores estavam um dia adiantados; os dados nunca mudaram.)
 
 ## Por quê
 - **Interação com a UF:** o mesmo milímetro vale diferente no RS e no MT, e o ENSO tem sinal oposto no Sul e no Centro-Norte (na média nacional o efeito se cancela). Estado em vez dos 6 polos da EDA porque os polos não cobrem todas as micros.

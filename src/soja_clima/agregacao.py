@@ -15,6 +15,7 @@ DIAS_ESPERADOS_FASE = {
 }
 
 LIMIAR_COMPLETUDE = 0.80  # abaixo disso, o valor agregado vira NaN
+LIMIAR_CALOR = 32.0       # °C: máxima diária acima disso conta como dia de estresse térmico (D31)
 
 
 def ano_safra(data):
@@ -53,7 +54,13 @@ def agregar_diario_para_estacao_safra(diario_com_micro, usar_fases=True):
       usam `completude` (dias com registro);
     - somas (chuva, dias secos, GDD) são TOTAIS ESTIMADOS = média dos dias
       com dado x dias esperados da fase. Com 100% dos dias é a soma de
-      sempre; com 85% a soma simples sairia 15% menor só por falta de dado."""
+      sempre; com 85% a soma simples sairia 15% menor só por falta de dado.
+
+    Revisão de 11/12/2026 (vault "D31 Calor como dias acima de 32 °C"):
+    `temp_max_abs` é um único dia (o mais quente da janela), sensível a
+    erro de sensor e ao número de estações. Duas medidas mais estáveis do
+    calor: `dias_calor` (dias com máxima >= LIMIAR_CALOR, total estimado
+    como os dias secos) e `temp_max_media` (média das máximas diárias)."""
     df = diario_com_micro.copy()
     df['safra'] = df['data'].apply(ano_safra)
 
@@ -67,11 +74,15 @@ def agregar_diario_para_estacao_safra(diario_com_micro, usar_fases=True):
         df['fase'] = 'safra_completa'
 
     df['dia_seco'] = df['dia_seco'].astype(float)
+    # dia sem máxima registrada fica NaN (não conta como dia "não quente")
+    df['dia_quente'] = (df['temp_max'] >= LIMIAR_CALOR).astype(float).where(df['temp_max'].notna())
     agg = df.groupby(['codigo_estacao', 'code_micro', 'safra', 'fase']).agg(
         prec_media_dia=('prec_total', 'mean'),
         fracao_seca=('dia_seco', 'mean'),
         temp_media=('temp_media', 'mean'),
         temp_max_abs=('temp_max', 'max'),
+        temp_max_media=('temp_max', 'mean'),
+        fracao_quente=('dia_quente', 'mean'),
         temp_min_abs=('temp_min', 'min'),
         gdd_medio_dia=('gdd', 'mean'),
         amplitude_media=('amplitude_termica', 'mean'),
@@ -88,10 +99,11 @@ def agregar_diario_para_estacao_safra(diario_com_micro, usar_fases=True):
     agg['prec_total'] = agg['prec_media_dia'] * agg['dias_esperados']
     agg['dias_secos'] = agg['fracao_seca'] * agg['dias_esperados']
     agg['gdd_acumulado'] = agg['gdd_medio_dia'] * agg['dias_esperados']
+    agg['dias_calor'] = agg['fracao_quente'] * agg['dias_esperados']
 
     colunas_chuva = ['prec_total', 'dias_secos']
     colunas_temperatura = ['temp_media', 'temp_max_abs', 'temp_min_abs', 'gdd_acumulado',
-                           'amplitude_media', 'radiacao_media']
+                           'amplitude_media', 'radiacao_media', 'temp_max_media', 'dias_calor']
     agg.loc[agg['completude'] < LIMIAR_COMPLETUDE, colunas_temperatura] = np.nan
     agg.loc[agg['completude_prec'] < LIMIAR_COMPLETUDE, colunas_chuva] = np.nan
     # a completude só descreve estações que passaram no limiar (senão a
@@ -124,7 +136,8 @@ def agregar_espacial_para_microrregiao(base_estacao_safra, fases=None):
     fenológicas; passe ['safra_completa'] se usar_fases=False lá."""
     fases = fases if fases is not None else list(DIAS_ESPERADOS_FASE.keys())
     colunas_media_ponderada = ['prec_total', 'dias_secos', 'temp_media',
-                                'gdd_acumulado', 'amplitude_media', 'radiacao_media']
+                                'gdd_acumulado', 'amplitude_media', 'radiacao_media',
+                                'temp_max_media', 'dias_calor']
     colunas_chuva = ['prec_total', 'dias_secos']  # ponderadas pela completude da chuva
     colunas_extremo_max = ['temp_max_abs']
     colunas_extremo_min = ['temp_min_abs']

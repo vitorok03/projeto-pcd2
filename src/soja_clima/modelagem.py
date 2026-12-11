@@ -28,16 +28,18 @@ MIN_MICROS_UF = 3          # UF com menos micros usa a inclinação nacional
 
 # Janelas fixas a partir de 1/set (nomes das colunas do pipeline -> rótulo)
 JANELAS = {
-    'plantio': 'J1: 1/set–9/out',
-    'vegetativo': 'J2: 10/out–28/nov',
-    'floracao_enchimento': 'J3: 29/nov–7/jan',
-    'maturacao': 'J4: 8/jan–29/abr',
+    'plantio': 'J1: 1/set–10/out',
+    'vegetativo': 'J2: 11/out–29/nov',
+    'floracao_enchimento': 'J3: 30/nov–8/jan',
+    'maturacao': 'J4: 9/jan–29/abr',
 }
 JANELAS_TODAS = list(JANELAS)
 JANELAS_VERAO = ['floracao_enchimento', 'maturacao']
 
 VARIAVEIS_CHUVA = ['prec_total', 'dias_secos']
 VARIAVEIS_TEMPERATURA = ['temp_media', 'temp_max_abs', 'radiacao_media']  # entram sem tendência
+# calor (D31): fora do conjunto padrão de 5 variáveis; também entram sem tendência
+VARIAVEIS_CALOR = ['temp_max_media', 'dias_calor']
 
 COLUNAS_PROIBIDAS = ('desvio_clima', 'rendimento_tendencia')
 
@@ -135,21 +137,23 @@ def colunas_solo(df):
     return [c for c in df.columns if c.endswith('_mean') and '-' in c and 'cm' in c]
 
 
-def tem_clima(df, janelas, variaveis=None):
-    """Linha com todas as variáveis de clima que o modelo usa nas `janelas`."""
-    return df[colunas_clima(janelas, variaveis)].notna().all(axis=1)
+def tem_clima(df, janelas, variaveis=None, excluir=()):
+    """Linha com todas as variáveis de clima que o modelo usa nas `janelas`
+    (menos as de `excluir`)."""
+    colunas = [c for c in colunas_clima(janelas, variaveis) if c not in excluir]
+    return df[colunas].notna().all(axis=1)
 
 
 def montar_variaveis(treino, teste, janelas, usar_local=True, usar_global=True, usar_solo=True, variaveis=None):
     """Matrizes de variáveis para treino e teste.
 
-    Temperatura e radiação: valor menos a tendência da micro ajustada no
+    Temperatura, calor e radiação: valor menos a tendência da micro ajustada no
     treino (`ajustar_tendencia`, min_anos=3). Chuva e dias secos: valor
     absoluto. Global: `roni_medio`. Solo: todas as colunas da base."""
     Xtr, Xte = {}, {}
     if usar_local:
         for c in colunas_clima(janelas, variaveis):
-            if any(c.startswith(v) for v in VARIAVEIS_TEMPERATURA):
+            if any(c.startswith(v) for v in VARIAVEIS_TEMPERATURA + VARIAVEIS_CALOR):
                 niveis = ajustar_tendencia(treino, coluna=c, min_anos=3)
                 Xtr[c] = treino[c] - prever_tendencia(treino, niveis)
                 Xte[c] = teste[c] - prever_tendencia(teste, niveis)
@@ -216,20 +220,30 @@ def _ridge(Xtr, ytr, wtr, Xte, uf_tr, uf_te, anos_tr, alphas=np.logspace(-1, 4, 
     return modelo.predict(Ete), {'alpha': alpha, 'n_variaveis': Etr.shape[1]}
 
 
-def _boosting(Xtr, ytr, wtr, Xte, uf_tr, uf_te, **parametros):
-    """Gradient boosting (`HistGradientBoostingRegressor`) com a UF como
-    variável categórica. Sem `parametros`, usa os padrões do scikit-learn;
-    `boosting_raso` e `boosting_simples` usam poucas árvores rasas e
-    regularização forte. A UF que não aparece no treino vira código -1,
-    que o scikit-learn trata como valor ausente."""
+def _ajustar_boosting(Xtr, ytr, wtr, uf_tr, **parametros):
+    """Ajusta o `HistGradientBoostingRegressor` com a UF como variável
+    categórica. Devolve o modelo e a lista de UFs do treino (para codificar
+    a UF de outras linhas com `_codificar_uf`)."""
     from sklearn.ensemble import HistGradientBoostingRegressor
 
     categorias = sorted(uf_tr.unique())
-    Xtr = Xtr.assign(UF=pd.Categorical(uf_tr, categories=categorias).codes)
-    Xte = Xte.assign(UF=pd.Categorical(uf_te, categories=categorias).codes)
     modelo = HistGradientBoostingRegressor(categorical_features=['UF'], random_state=0, **parametros)
-    modelo.fit(Xtr, ytr, sample_weight=wtr)
-    return modelo.predict(Xte), {}
+    modelo.fit(_codificar_uf(Xtr, uf_tr, categorias), ytr, sample_weight=wtr)
+    return modelo, categorias
+
+
+def _codificar_uf(X, uf, categorias):
+    """A UF que não aparece no treino vira código -1, que o scikit-learn
+    trata como valor ausente."""
+    return X.assign(UF=pd.Categorical(uf, categories=categorias).codes)
+
+
+def _boosting(Xtr, ytr, wtr, Xte, uf_tr, uf_te, **parametros):
+    """Gradient boosting com a UF como variável categórica. Sem
+    `parametros`, usa os padrões do scikit-learn; `boosting_raso` e
+    `boosting_simples` usam poucas árvores rasas e regularização forte."""
+    modelo, categorias = _ajustar_boosting(Xtr, ytr, wtr, uf_tr, **parametros)
+    return modelo.predict(_codificar_uf(Xte, uf_te, categorias)), {}
 
 
 # Boosting "raso" (rodadas de ajuste de 10/12): 100 árvores de profundidade
@@ -249,14 +263,15 @@ MODELOS = {
     'boosting_simples': lambda *a: _boosting(*a[:6], **PARAMETROS_BOOSTING_SIMPLES),
 }
 
-# Modelo escolhido para a entrega (3 rodadas de ajuste de 10/12/2026, vault
-# "D30 Modelo simples final"): boosting com árvores de profundidade 2 e só
-# 4 variáveis de clima -- chuva total e temperatura máxima (sem tendência)
-# nas janelas de verão J3 (29/nov-7/jan) e J4 (8/jan-29/abr) -- mais a UF.
-# Sem RONI e sem solo: nos testes não melhoraram o erro.
+# Modelo escolhido para a entrega (vault "D30 Modelo simples final" e "D31
+# Calor como dias acima de 32 °C"): boosting com árvores de profundidade 2 e
+# só 3 variáveis de clima -- chuva total em J3 (30/nov-8/jan) e dias com
+# máxima >= 32 °C (sem tendência) em J3 e J4 (9/jan-29/abr). Sem UF, sem
+# RONI e sem solo: fora da amostra não melhoraram o erro.
 CONFIG_MODELO_FINAL = dict(
     janelas=JANELAS_VERAO,
-    variaveis=['prec_total', 'temp_max_abs'],
+    variaveis=['prec_total', 'dias_calor'],
+    excluir=('prec_total_maturacao', 'UF'),
     usar_global=False,
     usar_solo=False,
     modelos=('boosting_simples',),
@@ -267,8 +282,28 @@ CONFIG_MODELO_FINAL = dict(
 # Validação em janela expansiva
 # ---------------------------------------------------------------------------
 
+def _dobra(df, T, janelas, usar_local, usar_global, usar_solo, variaveis, excluir=()):
+    """Treino (anos < T) e teste (ano T) de uma dobra da janela expansiva:
+    tendência ajustada no treino, só linhas com clima nas `janelas`.
+    `excluir`: colunas de clima a tirar das variáveis (ex.:
+    'prec_total_maturacao'); 'UF' tira a UF (todas as linhas viram 'BR')."""
+    treino, teste = df[df['ano'] < T], df[df['ano'] == T]
+    niveis = ajustar_tendencia(treino)
+    tr = treino.assign(tend=prever_tendencia(treino, niveis))
+    tr = tr[tem_clima(tr, janelas, variaveis, excluir) & tr['tend'].notna()]
+    te = teste.assign(tend=prever_tendencia(teste, niveis))
+    te = te[tem_clima(te, janelas, variaveis, excluir) & te['tend'].notna()]
+    Xtr, Xte = montar_variaveis(tr, te, janelas, usar_local, usar_global, usar_solo, variaveis)
+    Xtr, Xte = Xtr.drop(columns=list(excluir), errors='ignore'), Xte.drop(columns=list(excluir), errors='ignore')
+    if 'UF' in excluir:
+        tr, te = tr.assign(UF='BR'), te.assign(UF='BR')
+    ytr = (tr[ALVO] - tr['tend']).to_numpy()
+    wtr = (tr[PESO] / tr[PESO].mean()).to_numpy()
+    return tr, te, Xtr, Xte, ytr, wtr
+
+
 def validar(base, anos_teste=range(2019, 2026), janelas=JANELAS_TODAS, modelos=('ridge', 'boosting'),
-            usar_local=True, usar_global=True, usar_solo=True, variaveis=None):
+            usar_local=True, usar_global=True, usar_solo=True, variaveis=None, excluir=()):
     """Para cada ano T: ajusta a tendência com os anos < T, treina os
     modelos no desvio (só linhas com clima nas `janelas`), prevê T.
 
@@ -283,15 +318,8 @@ def validar(base, anos_teste=range(2019, 2026), janelas=JANELAS_TODAS, modelos=(
             continue
         b = baselines(treino, teste)
         res = teste[['code_micro', 'UF', 'ano', ALVO, PESO]].join(b)
-        res['tem_clima'] = tem_clima(teste, janelas, variaveis)
-
-        niveis = ajustar_tendencia(treino)
-        tr = treino.assign(tend=prever_tendencia(treino, niveis))
-        tr = tr[tem_clima(tr, janelas, variaveis) & tr['tend'].notna()]
-        te = teste[res['tem_clima'] & res['tendencia'].notna()]
-        Xtr, Xte = montar_variaveis(tr, te, janelas, usar_local, usar_global, usar_solo, variaveis)
-        ytr = (tr[ALVO] - tr['tend']).to_numpy()
-        wtr = (tr[PESO] / tr[PESO].mean()).to_numpy()
+        res['tem_clima'] = tem_clima(teste, janelas, variaveis, excluir)
+        tr, te, Xtr, Xte, ytr, wtr = _dobra(df, T, janelas, usar_local, usar_global, usar_solo, variaveis, excluir)
         for nome in modelos:
             if te.empty or tr.empty:
                 res[nome] = np.nan
@@ -331,3 +359,67 @@ def avaliar(res, metodos, avaliacao='A'):
             linha[f'{m} (sem peso)'] = round(mae(g[m], g[ALVO]))
         linhas.append(linha)
     return pd.DataFrame(linhas).set_index('ano')
+
+
+# ---------------------------------------------------------------------------
+# Leitura do modelo final: incerteza e o que ele aprendeu
+# ---------------------------------------------------------------------------
+
+def ic_ganho_bootstrap(res, metodo, referencia='tendencia', n=2000, seed=0, nivel=95):
+    """Ganho de MAE ponderado (referência - método, avaliação A) com
+    intervalo por bootstrap de ANOS inteiros: os erros de um mesmo ano
+    andam juntos (uma seca atinge a região toda), então o ano é a unidade
+    de reamostragem, e não a linha."""
+    r = res[res['tem_clima']].dropna(subset=[metodo, referencia])
+    por_ano = {a: g for a, g in r.groupby('ano')}
+    def ganho(g):
+        return mae(g[referencia], g[ALVO], g[PESO]) - mae(g[metodo], g[ALVO], g[PESO])
+    rng = np.random.default_rng(seed)
+    anos = list(por_ano)
+    amostras = [ganho(pd.concat([por_ano[a] for a in rng.choice(anos, len(anos))])) for _ in range(n)]
+    cauda = (100 - nivel) / 2
+    return {'ganho': round(ganho(r)), 'ic_inf': round(np.percentile(amostras, cauda)),
+            'ic_sup': round(np.percentile(amostras, 100 - cauda)), 'anos': len(anos)}
+
+
+def importancia_permutacao(base, anos_teste=range(2019, 2026), n_rep=20, seed=0, **config):
+    """Importância por permutação FORA da amostra: em cada ano de teste,
+    embaralha uma variável entre as linhas daquele ano e mede quanto o MAE
+    ponderado sobe. Usa só o modelo boosting da `config`."""
+    config = {**CONFIG_MODELO_FINAL, **config}
+    parametros = {'boosting_simples': PARAMETROS_BOOSTING_SIMPLES, 'boosting_raso': PARAMETROS_BOOSTING_RASO,
+                  'boosting': {}}[config['modelos'][0]]
+    df = preparar_base(base)
+    rng = np.random.default_rng(seed)
+    erros = []
+    for T in anos_teste:
+        tr, te, Xtr, Xte, ytr, wtr = _dobra(df, T, config['janelas'], True, config['usar_global'],
+                                            config['usar_solo'], config['variaveis'], config.get('excluir', ()))
+        if te.empty:
+            continue
+        modelo, categorias = _ajustar_boosting(Xtr, ytr, wtr, tr['UF'], **parametros)
+        X = _codificar_uf(Xte, te['UF'], categorias)
+        y, w = (te[ALVO] - te['tend']).to_numpy(), te[PESO].to_numpy()
+        base_erro = np.abs(modelo.predict(X) - y)
+        for c in [c for c in X.columns if c not in config.get('excluir', ())]:
+            for _ in range(n_rep):
+                Xp = X.copy()
+                Xp[c] = rng.permutation(Xp[c].to_numpy())
+                erros.append({'variavel': c, 'ano': T, 'w': w.sum(),
+                              'aumento': np.average(np.abs(modelo.predict(Xp) - y) - base_erro, weights=w)})
+    e = pd.DataFrame(erros)
+    # média dos anos ponderada pela área de cada ano (= MAE ponderado total)
+    tab = e.groupby('variavel').apply(lambda g: np.average(g['aumento'], weights=g['w']), include_groups=False)
+    return tab.sort_values(ascending=False).round().rename('aumento do MAE (kg/ha)')
+
+
+def ajustar_modelo_final(base, ate_ano=2025, **config):
+    """Ajusta o modelo final com todos os anos < `ate_ano` (a última dobra
+    da validação). Devolve o modelo e a matriz de treino com a UF
+    codificada, para gráficos de efeito (dependência parcial)."""
+    config = {**CONFIG_MODELO_FINAL, **config}
+    df = preparar_base(base)
+    tr, _, Xtr, _, ytr, wtr = _dobra(df, ate_ano, config['janelas'], True, config['usar_global'],
+                                     config['usar_solo'], config['variaveis'], config.get('excluir', ()))
+    modelo, categorias = _ajustar_boosting(Xtr, ytr, wtr, tr['UF'], **PARAMETROS_BOOSTING_SIMPLES)
+    return modelo, _codificar_uf(Xtr, tr['UF'], categorias)

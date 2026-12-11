@@ -41,5 +41,17 @@ Tabela com modelo, MAE, RMSE (kg/ha), ano de corte, nº de linhas de treino/test
 
 Decisões: [[D27 Alvo desvio da tendência em kg por ha]] · [[D28 Validação em janela expansiva e avaliações A e B]] · [[D29 Modelos, janelas e buraco de 2021-2022]]
 
-## Modelo simples final (3 rodadas de ajuste, 10/12/2026)
-Boosting de profundidade 2 com só chuva total e temperatura máxima em J3 e J4, mais a UF: **335 | 338** (avaliação A) contra 404 | 369 da tendência; **346 | 344** na avaliação B. Nos anos 2015–2018, fora da escolha, também é o melhor (303 contra 359 da tendência e 317–327 das alternativas). Ver [[D30 Modelo simples final]].
+## Modelo simples final (4 rodadas de ajuste, 10 e 11/12/2026)
+Boosting de profundidade 2 com só 3 variáveis de clima, sem UF:
+- chuva total em J3;
+- dias com máxima ≥ 32 °C em J3 e J4.
+
+Resultados:
+- **avaliação A:** **314 | 330** (ponderado | sem peso) contra 401 | 362 da tendência, nas 1.283 linhas com essas variáveis. Bate a tendência nos 7 anos, ponderado;
+- **avaliação B:** **329 | 342** contra 393 | 363;
+- **ganho:** 87 kg/ha, IC 95% de 32 a 156 (bootstrap de anos);
+- **só com o clima até 8/jan:** 328 nas mesmas linhas, ou seja, ~85% do ganho já em janeiro;
+- **variável mais importante:** chuva em J3;
+- **limitação:** subestima secas extremas (em 2022 previu ~280 dos 673 kg/ha de queda).
+
+O modelo de 10/12 (temperatura máxima + UF) errava 335. Acrescentar UF, RONI ou solo ao modelo final piora o erro de 3 a 14 kg/ha (seção 6.5 do notebook): solo e UF explicam o nível das micros, não o desvio do ano. Cinco tentativas de melhorar o modelo (11/12) não passaram a regra de ≥ 10 kg/ha; ganho final modesto (erro 12% → 10% da produtividade). Ver [[D30 Modelo simples final]] e [[D31 Calor como dias acima de 32 °C]].
