@@ -25,4 +25,6 @@ statsmodels       # eda/feature_engineering_e_insights
 
 # --- notebooks / testes ---
 ipykernel
+nbformat          # main.ipynb (roteiro)
+nbclient          # main.ipynb (roteiro)
 pytest

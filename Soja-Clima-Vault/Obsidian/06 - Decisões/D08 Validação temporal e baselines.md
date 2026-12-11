@@ -1,12 +1,14 @@
 ---
 tipo: decisao
 id: D08
-status: ativa
+status: revisada
 fonte: a-confirmar
 criado: 2026-11-10
 tags: [decisao]
 ---
 # D08: Validação temporal e baselines
+
+> **Revisada em 10/12/2026:** ver [[D28 Validação em janela expansiva e avaliações A e B]].
 
 
 ## Contexto

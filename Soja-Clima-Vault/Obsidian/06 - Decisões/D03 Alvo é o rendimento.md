@@ -1,12 +1,14 @@
 ---
 tipo: decisao
 id: D03
-status: ativa
+status: revisada
 fonte: conversa
 criado: 2026-11-10
 tags: [decisao]
 ---
 # D03: Alvo é o rendimento
+
+> **Revisada em 10/12/2026:** ver [[D27 Alvo desvio da tendência em kg por ha]].
 
 
 ## Contexto

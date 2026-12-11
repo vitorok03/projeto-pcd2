@@ -168,3 +168,55 @@ def processar_indices_noaa(caminho_oni: str, caminho_soi: str) -> pd.DataFrame:
 
     df_pacifico = pd.merge(df_oni, df_soi, on=['ano', 'mes'], how='outer')
     return df_pacifico.sort_values(['ano', 'mes']).reset_index(drop=True)
+
+# ---------------------------------------------------------------------------
+# RONI (Relative Oceanic Niño Index, CPC/NOAA). Desde 10/12/2026 é o índice
+# ENSO principal do projeto (vault "D23 RONI como índice principal"): o ONI
+# fica "quente demais" depois de 2010 porque o oceano inteiro aqueceu, e
+# muda a fase de 4 das 20 safras (EDA do ENSO).
+# ---------------------------------------------------------------------------
+URL_RONI = "https://www.cpc.ncep.noaa.gov/data/indices/RONI.ascii.txt"
+_TRIMESTRES = ['DJF', 'JFM', 'FMA', 'MAM', 'AMJ', 'MJJ', 'JJA', 'JAS', 'ASO', 'SON', 'OND', 'NDJ']
+
+
+def baixar_roni(caminho_destino: str, tentativas: int = 3) -> str:
+    """Baixa o RONI do CPC (texto 'SEAS YR ANOM') e grava em disco."""
+    ultimo_erro = None
+    for _ in range(tentativas):
+        try:
+            resposta = requests.get(URL_RONI, timeout=60)
+            resposta.raise_for_status()
+            if not resposta.text.lstrip().startswith('SEAS'):
+                raise ValueError("resposta do CPC não tem o cabeçalho 'SEAS YR ANOM'")
+            with open(caminho_destino, 'w', encoding='utf-8') as f:
+                f.write(resposta.text)
+            return caminho_destino
+        except Exception as erro:  # rede instável: tenta de novo
+            ultimo_erro = erro
+    raise ConnectionError(f"não foi possível baixar o RONI: {ultimo_erro}")
+
+
+def ler_roni(caminho_arquivo: str) -> pd.DataFrame:
+    """Lê o RONI do CPC e devolve (ano, mes, roni), com cada trimestre no
+    seu MÊS CENTRAL, a mesma convenção do ONI da PSL (DJF de 2020 = jan/2020;
+    NDJ de 2019 = dez/2019)."""
+    registros = []
+    with open(caminho_arquivo, encoding='utf-8') as f:
+        for linha in f:
+            partes = linha.split()
+            if len(partes) != 3 or partes[0] not in _TRIMESTRES:
+                continue
+            valor = float(partes[2])
+            if valor <= -99:
+                continue
+            registros.append((int(partes[1]), _TRIMESTRES.index(partes[0]) + 1, valor))
+    return pd.DataFrame(registros, columns=['ano', 'mes', 'roni'])
+
+
+def adicionar_roni(df_pacifico: pd.DataFrame, caminho_roni: str) -> pd.DataFrame:
+    """Acrescenta a coluna `roni` à tabela mensal de índices (baixa o
+    arquivo se ainda não existir)."""
+    if not os.path.exists(caminho_roni):
+        baixar_roni(caminho_roni)
+    roni = ler_roni(caminho_roni)
+    return df_pacifico.drop(columns='roni', errors='ignore').merge(roni, on=['ano', 'mes'], how='outer')

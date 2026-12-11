@@ -8,6 +8,8 @@ tags: [decisao]
 ---
 # D07: Fases fenológicas
 
+> **Revisada em 10/12/2026:** ver [[D29 Modelos, janelas e buraco de 2021-2022]] (fases lidas como janelas do calendário).
+
 
 ## Histórico
 - Desenho original: quatro fases (plantio 0–39 dias, vegetativo 40–89, floração/enchimento 90–129, maturação 130–240).

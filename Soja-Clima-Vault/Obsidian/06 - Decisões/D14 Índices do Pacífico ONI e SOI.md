@@ -1,12 +1,14 @@
 ---
 tipo: decisao
 id: D14
-status: ativa
+status: revisada
 fonte: codigo
 criado: 2026-11-10
 tags: [decisao]
 ---
 # D14: Índices do Pacífico ONI e SOI
+
+> **Revisada em 10/12/2026:** ver [[D23 RONI como índice principal]] (ONI só para comparação; janela out–mar).
 
 
 ## O que o código faz

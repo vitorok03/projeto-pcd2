@@ -1,12 +1,14 @@
 ---
 tipo: decisao
 id: D15
-status: ativa
+status: revisada
 fonte: codigo
 criado: 2026-11-10
 tags: [decisao]
 ---
 # D15: Tendência tecnológica e detrending
+
+> **Revisada em 10/12/2026:** ver [[D27 Alvo desvio da tendência em kg por ha]] (o `desvio_clima` nacional não é variável do modelo).
 
 
 ## Contexto

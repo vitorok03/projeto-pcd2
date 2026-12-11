@@ -28,11 +28,21 @@ def _achar_coluna(df, alternativas):
     raise KeyError(f"Nenhuma das colunas {alternativas} encontrada no diário.")
 
 
-def carregar_microrregioes(ano=2020):
+def carregar_microrregioes(ano=2020, caminho_local=None):
     """Carrega os polígonos de microrregiões do geobr em EPSG:4326, com
-    `code_micro` padronizado como string sem '.0'."""
-    import geobr
-    microrregioes = geobr.read_micro_region(year=ano).to_crs(epsg=4326)
+    `code_micro` padronizado como string sem '.0'.
+
+    `caminho_local`: parquet com a malha já baixada (por exemplo
+    `data/raw/microrregioes_2020_geobr.parquet`, o arquivo
+    `microregions_2020_simplified.parquet` do release v2.0.0 de
+    ipea/geobr_prep_data). Se existir, é usado no lugar do download -- útil
+    quando a API do GitHub/IPEA que o geobr consulta não está acessível."""
+    from pathlib import Path
+    if caminho_local is not None and Path(caminho_local).exists():
+        microrregioes = gpd.read_parquet(caminho_local).to_crs(epsg=4326)
+    else:
+        import geobr
+        microrregioes = geobr.read_micro_region(year=ano).to_crs(epsg=4326)
     microrregioes['code_micro'] = microrregioes['code_micro'].astype(int).astype(str)
     return microrregioes
 

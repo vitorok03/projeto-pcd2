@@ -20,6 +20,10 @@ dependencies = [
     "matplotlib",
     "plotly",
     "tqdm",
+    "scikit-learn",
+    "nbformat",
+    "nbclient",
+    "ipykernel",
 ]
 
 [tool.setuptools.packages.find]

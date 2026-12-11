@@ -1,12 +1,14 @@
 ---
 tipo: decisao
 id: D04
-status: ativa
+status: revisada
 fonte: conversa
 criado: 2026-11-10
 tags: [decisao]
 ---
 # D04: Limiar de completude de 80 por cento
+
+> **Revisada em 10/12/2026:** ver [[D22 Completude por variável e totais estimados]] (a soma da chuva passou a ser total estimado, e a chuva tem completude própria).
 
 
 ## Contexto

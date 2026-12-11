@@ -1,6 +1,7 @@
 """Merge final entre clima e produção e preparação da base de modelagem.
 
-Orquestrado por `main.ipynb` (pipeline único):
+Orquestrado por `notebooks/pipeline/05_unir_bases.ipynb` (o `main.ipynb`
+só roda as etapas em ordem):
 - `montar_base_final` (contrato da main): clima e produção já agregados
   por microrregião-safra/ano, chave `code_micro` (inner join).
 - `agregar_clima_micro_safra` / `agregar_pacifico_safra`: totais da safra
@@ -46,6 +47,7 @@ _RENOMEAR_CLIMA = {
     'amplitude_media_safra_completa': 'amplitude_media',
     'radiacao_media_safra_completa': 'radiacao_media',
     'completude_safra_completa': 'completude',
+    'completude_prec_safra_completa': 'completude_prec',
 }
 
 
@@ -111,13 +113,14 @@ def agregar_clima_micro_safra(df_clima, df_mapa, aplicar_limites_fisicos=True):
     micro_safra = micro_safra.rename(columns={**_RENOMEAR_CLIMA, 'code_micro': 'CD_MICRO', 'safra': 'ano'})
     micro_safra['ano'] = micro_safra['ano'].astype(int)
 
-    # Taxas por dia observado (a completude média estima a fração de dias
-    # com dado; as somas da main são sobre os dias observados).
+    # Desde 10/12/2026 os totais já são ESTIMADOS para os 241 dias (média
+    # dos dias com dado x 241, ver agregacao.py), então a taxa diária é o
+    # total / 241. `n_dias_validos` = dias com registro, em média, entre as
+    # estações que passaram no limiar de completude.
     micro_safra['n_dias_validos'] = (micro_safra['completude'] * DIAS_JANELA_SAFRA).round()
-    dias = micro_safra['n_dias_validos'].where(micro_safra['n_dias_validos'] > 0)
-    micro_safra['taxa_chuva_diaria'] = micro_safra['precipitacao_total'] / dias
-    micro_safra['fracao_dias_secos'] = micro_safra['dias_secos_total'] / dias
-    micro_safra['gdd_medio_diario'] = micro_safra['gdd_total'] / dias
+    micro_safra['taxa_chuva_diaria'] = micro_safra['precipitacao_total'] / DIAS_JANELA_SAFRA
+    micro_safra['fracao_dias_secos'] = micro_safra['dias_secos_total'] / DIAS_JANELA_SAFRA
+    micro_safra['gdd_medio_diario'] = micro_safra['gdd_total'] / DIAS_JANELA_SAFRA
     return micro_safra
 
 
@@ -137,7 +140,13 @@ def agregar_pacifico_safra(df_pacifico, meses_soi=MESES_SAFRA, meses_oni=MESES_O
     soi = (p[p['mes'].isin(meses_soi)]
            .groupby('ano_safra')['soi'].mean().rename('soi_medio'))
 
-    return (pd.concat([oni, soi], axis=1)
+    series = [oni, soi]
+    if 'roni' in p.columns:
+        # RONI (CPC/NOAA): mesma janela do ONI. É o índice principal desde
+        # 10/12/2026 (vault "D23 RONI como índice principal").
+        series.append(p[p['mes'].isin(meses_oni)]
+                      .groupby('ano_safra')['roni'].mean().rename('roni_medio'))
+    return (pd.concat(series, axis=1)
               .reset_index()
               .rename(columns={'ano_safra': 'ano'}))
 
@@ -211,6 +220,20 @@ def calcular_desvio_clima(base, grau=2):
     return base.merge(nacional[['ano', 'rendimento_tendencia', 'desvio_clima']], on='ano', how='left')
 
 
+def origem_clima_microrregiao(mapa_estacoes):
+    """Uma linha por microrregião com `origem` do clima: 'propria' se ao
+    menos uma estação está dentro (ou a até 150 km fora da borda, fallback
+    1 do geo.py), 'substituta' se o clima vem só da estação mais próxima
+    do centróide (fallback 2). Vault "D24 Coluna origem"."""
+    m = mapa_estacoes.dropna(subset=['code_micro']).copy()
+    m['code_micro'] = _padronizar_cd_micro(m['code_micro'])
+    m['substituta'] = m['origem'].eq('substituta_por_centroide')
+    res = m.groupby('code_micro').agg(so_substituta=('substituta', 'all'),
+                                      n_estacoes_mapa=('codigo_estacao', 'nunique')).reset_index()
+    res['origem'] = np.where(res['so_substituta'], 'substituta', 'propria')
+    return res[['code_micro', 'origem', 'n_estacoes_mapa']]
+
+
 # Nomes da base final (contrato da main) -> nomes usados nos notebooks de EDA
 NOMES_EDA = {
     'producao_ton': 'quantidade_produzida',
@@ -228,13 +251,18 @@ COLUNAS_RECALCULADAS_EDA = ('amplitude_media', 'radiacao_media')
 
 
 def carregar_base_final(caminho, nomes_eda=True, descartar=()):
-    """Lê a base única do projeto (`data/processed/base_final_modelagem.csv`,
-    gerada pelo main.ipynb) com `CD_MICRO` como string. Com `nomes_eda=True`
+    """Lê a base única do projeto (`data/processed/base_final_modelagem.parquet`,
+    gerada por `notebooks/pipeline/05_unir_bases.ipynb`; aceita também o
+    CSV antigo) com `CD_MICRO` como string. Com `nomes_eda=True`
     devolve as colunas de soja com os nomes usados nos notebooks de EDA
     (e omite `COLUNAS_RECALCULADAS_EDA`, que a EDA recalcula).
     `descartar` remove colunas derivadas que a análise vai recalcular (ex.:
     `COLUNAS_DESVIO`), para o merge dela não gerar sufixos _x/_y."""
-    base = pd.read_csv(caminho, dtype={'CD_MICRO': str})
+    if str(caminho).endswith('.parquet'):
+        base = pd.read_parquet(caminho)
+        base['CD_MICRO'] = _padronizar_cd_micro(base['CD_MICRO'])
+    else:
+        base = pd.read_csv(caminho, dtype={'CD_MICRO': str})
     if nomes_eda:
         descartar = (*descartar, *COLUNAS_RECALCULADAS_EDA)
     base = base.drop(columns=list(descartar), errors='ignore')
